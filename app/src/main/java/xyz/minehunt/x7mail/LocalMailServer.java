@@ -155,7 +155,7 @@ public class LocalMailServer extends NanoHTTPD {
                 if(s.getMethod()==Method.GET && parts.length==1) {
                     Cursor m=d.rawQuery("SELECT id,sender,subject,body,html,received_at FROM messages WHERE address=? ORDER BY received_at DESC",new String[]{a});
                     JSONArray arr=new JSONArray();while(m.moveToNext()){JSONObject x=new JSONObject();x.put("id",m.getLong(0));x.put("sender",m.getString(1));x.put("subject",m.getString(2));x.put("body",m.getString(3));x.put("html",m.getString(4));x.put("received_at",m.getLong(5));arr.put(x);}m.close();
-                    return out(Response.Status.OK,new JSONObject().put("items",arr)).getStatus()==Response.Status.OK ? arrayResponse(arr) : arrayResponse(arr);
+                    return arrayResponse(arr);
                 }
                 if(s.getMethod()==Method.DELETE && parts.length==1){d.delete("messages","address=?",new String[]{a});return ok(new JSONObject().put("success",true));}
                 if(s.getMethod()==Method.DELETE && parts.length==2){long id=Long.parseLong(parts[1]);d.delete("messages","id=? AND address=?",new String[]{String.valueOf(id),a});return ok(new JSONObject().put("success",true));}
