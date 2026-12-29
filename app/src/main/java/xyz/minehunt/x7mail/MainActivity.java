@@ -116,6 +116,6 @@ public class MainActivity extends Activity {
         layout.addView(heading); layout.addView(message); layout.addView(retry); layout.addView(settings); setContentView(layout);
     }
 
-    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
+    @Override protected void onDestroy() {\n        // Stop the tunnel when the user actually closes the app; keep it alive while the app is only in the background.\n        if (isFinishing()) stopService(new Intent(this, TunnelService.class));\n        super.onDestroy();\n    }\n\n    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
 }
