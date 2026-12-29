@@ -18,16 +18,22 @@ import java.util.Map;
 
 public class LocalMailServer extends NanoHTTPD {
     private static final String DOMAIN = "@minehunt.xyz";
+    private static LocalMailServer instance;
     private static final long TEN_MINUTES = 600000L;
     private final Context context;
     private final DB helper;
     private final SecureRandom random = new SecureRandom();
 
-    public LocalMailServer(Context c) throws java.io.IOException {
+    private LocalMailServer(Context c) throws java.io.IOException {
         super("127.0.0.1", 3000);
         context = c.getApplicationContext();
         helper = new DB(context);
         start(SOCKET_READ_TIMEOUT, false);
+    }
+
+    public static synchronized LocalMailServer getInstance(Context c) throws java.io.IOException {
+        if (instance == null) instance = new LocalMailServer(c);
+        return instance;
     }
 
     private static class DB extends SQLiteOpenHelper {
@@ -186,5 +192,5 @@ public class LocalMailServer extends NanoHTTPD {
         } catch(Exception e) { return error(Response.Status.INTERNAL_ERROR,"Error interno del servidor."); }
     }
     private Response arrayResponse(JSONArray a) { return newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",a.toString()); }
-    public void stopServer(){try{stop();}catch(Exception ignored){}}
+    public synchronized void stopServer(){try{stop();}catch(Exception ignored){} if(instance==this) instance=null;}
 }
