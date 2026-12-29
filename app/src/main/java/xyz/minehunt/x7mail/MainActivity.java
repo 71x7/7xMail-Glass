@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(16, 13, 29));
         getWindow().setNavigationBarColor(Color.rgb(9, 8, 18));
         askNotificationPermission();
-        try { localServer = new LocalMailServer(this); }
+        try { localServer = LocalMailServer.getInstance(this); }
         catch (Exception e) { Toast.makeText(this, "No se pudo iniciar el servidor local: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
         String token = prefs.getString("token", "");
         if (token.isEmpty()) showTokenDialog(false);
