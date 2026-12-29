@@ -16,7 +16,12 @@ android {
         versionCode 2
         versionName '1.1.0'
     }
-    testOptions { unitTests { includeAndroidResources = true } }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all { testLogging { events 'passed', 'failed', 'skipped' } }
+        }
+    }
     packaging {
         jniLibs {
             useLegacyPackaging = true
