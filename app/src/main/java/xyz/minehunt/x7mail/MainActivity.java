@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
         layout.setPadding(36,36,36,36);
         layout.setBackgroundColor(Color.rgb(12,10,22));
         TextView heading = new TextView(this); heading.setText(title); heading.setTextColor(Color.WHITE); heading.setTextSize(22); heading.setGravity(android.view.Gravity.CENTER);
-        TextView message = new TextView(this); message.setText(detail + "\n\nComprueba tu conexión o que 7xmail.minehunt.xyz esté disponible.")); message.setTextColor(Color.LTGRAY); message.setTextSize(15); message.setGravity(android.view.Gravity.CENTER); message.setPadding(0,20,0,28);
+        TextView message = new TextView(this); message.setText(detail + "\n\nComprueba tu conexión o que 7xmail.minehunt.xyz esté disponible."); message.setTextColor(Color.LTGRAY); message.setTextSize(15); message.setGravity(android.view.Gravity.CENTER); message.setPadding(0,20,0,28);
         TextView retry = new TextView(this); retry.setText("REINTENTAR"); retry.setTextColor(Color.rgb(20,12,35)); retry.setTextSize(16); retry.setGravity(android.view.Gravity.CENTER); retry.setPadding(28,16,28,16); retry.setBackgroundColor(Color.rgb(182,156,255)); retry.setOnClickListener(v -> { setContentView(web); web.loadUrl(HOME); });
         TextView settings = new TextView(this); settings.setText("CONFIGURAR TOKEN DEL TÚNEL"); settings.setTextColor(Color.rgb(203,184,255)); settings.setPadding(0,28,0,0); settings.setOnClickListener(v -> showTokenDialog(true));
         layout.addView(heading); layout.addView(message); layout.addView(retry); layout.addView(settings); setContentView(layout);
