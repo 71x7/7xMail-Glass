@@ -175,7 +175,7 @@ public class LocalMailServer extends NanoHTTPD {
                 r.addHeader("Cache-Control","no-store");return r;
             }
             if(path.equals("/api/health"))return ok(new JSONObject().put("status","online").put("service","7xMail"));
-            if(path.equals("/api/emails") && s.getMethod()==Method.POST) return create(d,json(body(s)).optString("name",null));
+            if(path.equals("/api/emails") && s.getMethod()==Method.POST) return create(d,json(requestBody).optString("name",null));
             if(path.startsWith("/api/emails/check/") && s.getMethod()==Method.GET) {
                 cleanup(d);String name=java.net.URLDecoder.decode(path.substring(18),"UTF-8").toLowerCase(Locale.ROOT);
                 if(!valid(name))return error(Response.Status.BAD_REQUEST,"Nombre no válido.");
@@ -184,15 +184,18 @@ public class LocalMailServer extends NanoHTTPD {
             }
             if(path.equals("/api/inbound") && s.getMethod()==Method.POST) {
                 SharedPreferences p=context.getSharedPreferences("x7_tunnel",Context.MODE_PRIVATE);
-                String expected=p.getString("inbound_secret","").trim();
-                String supplied=s.getHeaders().get("x-7xmail-secret");
-                if(expected.isEmpty() || supplied==null || !MessageDigest.isEqual(expected.getBytes("UTF-8"),supplied.getBytes("UTF-8")))return error(Response.Status.UNAUTHORIZED,"Unauthorized");
-                JSONObject b=json(body(s));String a=b.optString("address","").trim().toLowerCase(Locale.ROOT);
-                if(!a.endsWith(DOMAIN))return error(Response.Status.BAD_REQUEST,"Invalid address");
+                String expected=cleanSecret(p.getString("inbound_secret",""));
+                String supplied=cleanSecret(s.getHeaders().get("x-7xmail-secret"));
+                String problem=expected.isEmpty()?"Falta guardar el secreto en la app":supplied.isEmpty()?"El Worker no envió el secreto":
+                    !MessageDigest.isEqual(expected.getBytes("UTF-8"),supplied.getBytes("UTF-8"))?"El secreto del Worker no coincide con el de la app":null;
+                if(problem!=null){recordInbound("Rechazado (401): "+problem);return error(Response.Status.UNAUTHORIZED,"Unauthorized");}
+                JSONObject b=json(requestBody);String a=b.optString("address","").trim().toLowerCase(Locale.ROOT);
+                if(!a.endsWith(DOMAIN)){recordInbound("Rechazado (400): dirección no válida");return error(Response.Status.BAD_REQUEST,"Invalid address");}
                 Cursor c=email(d,a);boolean exists=c.moveToFirst();
                 boolean active=exists && (c.getInt(3)!=0 || c.getLong(2)>System.currentTimeMillis());c.close();
-                if(!active)return error(Response.Status.NOT_FOUND,"Address expired or not found");
-                android.content.ContentValues v=new android.content.ContentValues();v.put("address",a);v.put("sender",b.optString("sender","Desconocido"));v.put("subject",b.optString("subject","(Sin asunto)"));v.put("body",b.optString("text",""));v.put("html",b.optString("html",""));v.put("received_at",System.currentTimeMillis());d.insert("messages",null,v);
+                if(!active){recordInbound("Rechazado (404): la dirección no existe o ha caducado");return error(Response.Status.NOT_FOUND,"Address expired or not found");}
+                android.content.ContentValues v=new android.content.ContentValues();v.put("address",a);v.put("sender",b.optString("sender","Desconocido"));v.put("subject",b.optString("subject","(Sin asunto)"));v.put("body",b.optString("text",""));v.put("html",b.optString("html",""));v.put("received_at",System.currentTimeMillis());d.insertOrThrow("messages",null,v);
+                recordInbound("Correo guardado correctamente");
                 return ok(new JSONObject().put("success",true).put("message","7xMail: mensaje guardado"));
             }
             if(path.startsWith("/api/messages/")) {
@@ -222,12 +225,12 @@ public class LocalMailServer extends NanoHTTPD {
                 if(pth.length==2 && pth[1].equals("permanent") && s.getMethod()==Method.POST){d.execSQL("UPDATE emails SET is_permanent=1,expires_at=NULL WHERE address=?",new Object[]{a});return ok(new JSONObject().put("success",true).put("isPermanent",true));}
                 if(pth.length==2 && pth[1].equals("extend") && s.getMethod()==Method.POST){
                     if(permanent)return error(Response.Status.BAD_REQUEST,"Este correo ya es permanente.");
-                    String duration=json(body(s)).optString("duration","");long add=duration.equals("10m")?600000L:duration.equals("1h")?3600000L:duration.equals("24h")?86400000L:duration.equals("7d")?604800000L:0;
+                    String duration=json(requestBody).optString("duration","");long add=duration.equals("10m")?600000L:duration.equals("1h")?3600000L:duration.equals("24h")?86400000L:duration.equals("7d")?604800000L:0;
                     if(add==0)return error(Response.Status.BAD_REQUEST,"Duración no válida.");
                     long exp=Math.max(System.currentTimeMillis(),expiry)+add;d.execSQL("UPDATE emails SET expires_at=? WHERE address=?",new Object[]{exp,a});return ok(new JSONObject().put("success",true).put("expiresAt",exp));
                 }
                 if(pth.length==2 && pth[1].equals("rename") && s.getMethod()==Method.POST){
-                    String name=json(body(s)).optString("name","").trim().toLowerCase(Locale.ROOT);if(!valid(name))return error(Response.Status.BAD_REQUEST,"Nombre no válido.");
+                    String name=json(requestBody).optString("name","").trim().toLowerCase(Locale.ROOT);if(!valid(name))return error(Response.Status.BAD_REQUEST,"Nombre no válido.");
                     String next=name+DOMAIN;Cursor exists=email(d,next);boolean occupied=exists.moveToFirst();exists.close();
                     if(!next.equals(a)&&occupied)return error(Response.Status.CONFLICT,"Ese nombre ya está ocupado.");
                     d.execSQL("UPDATE messages SET address=? WHERE address=?",new Object[]{next,a});d.execSQL("UPDATE emails SET address=? WHERE address=?",new Object[]{next,a});
@@ -238,5 +241,5 @@ public class LocalMailServer extends NanoHTTPD {
         } catch(Exception e) { return error(Response.Status.INTERNAL_ERROR,"Error interno del servidor."); }
     }
     private Response arrayResponse(JSONArray a) { return newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",a.toString()); }
-    public synchronized void stopServer(){try{stop();}catch(Exception ignored){} if(instance==this) instance=null;}
+    public void stopServer(){try{stop();}catch(Exception ignored){} if(instance==this) instance=null;}
 }

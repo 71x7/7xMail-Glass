@@ -24,7 +24,6 @@ import android.content.SharedPreferences;
 
 public class MainActivity extends Activity {
     private static final String HOME = "http://127.0.0.1:3000";
-    private LocalMailServer localServer;
     private WebView web;
     private SharedPreferences prefs;
 
@@ -34,16 +33,46 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(16, 13, 29));
         getWindow().setNavigationBarColor(Color.rgb(9, 8, 18));
         askNotificationPermission();
-        try { localServer = LocalMailServer.getInstance(this); }
-        catch (Exception e) { Toast.makeText(this, "No se pudo iniciar el servidor local: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
-        String token = prefs.getString("token", "");
-        if (token.isEmpty()) showTokenDialog(false);
-        else startTunnel();
-        buildWebView(state);
-        showInboundSecretDialog();
+        buildWebView();
+        openHome(state);
+        if (prefs.getString("token", "").isEmpty()) showTokenDialog(false);
+        else { startTunnel(); showInboundSecretDialog(); }
     }
 
-    private void buildWebView(Bundle state) {
+    private void openHome(Bundle state) {
+        try { LocalMailServer.getInstance(this); }
+        catch (Exception e) { showServerError(e); return; }
+        setContentView(web);
+        if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+    }
+
+    // Si el puerto 3000 está ocupado no se carga HOME: mostraría la web de otro programa.
+    private void showServerError(Exception e) {
+        final String detail = "No se pudo iniciar el servidor local: " + e.getMessage();
+        showError("No se pudo iniciar 7xMail", detail);
+        new Thread(() -> {
+            String owner = portOwner();
+            runOnUiThread(() -> { if (!isFinishing()) showError("Puerto 3000 ocupado", owner + "\n\n" + detail); });
+        }).start();
+    }
+
+    private String portOwner() {
+        String stop = "Ciérrala por completo (Ajustes de Android > Aplicaciones > Forzar detención) o reinicia el teléfono.";
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(HOME + "/api/health").openConnection();
+            c.setConnectTimeout(2000);
+            c.setReadTimeout(2000);
+            try (java.util.Scanner in = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A")) {
+                if (in.hasNext() && in.next().contains("7xMail"))
+                    return "Otro servidor 7xMail (por ejemplo, el antiguo de Termux/Node) ya usa el puerto. " + stop;
+            }
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.disconnect(); }
+        return "Otra aplicación ya usa el puerto. " + stop;
+    }
+
+    private void buildWebView() {
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(12, 10, 22));
         WebSettings settings = web.getSettings();
@@ -68,8 +97,6 @@ public class MainActivity extends Activity {
                 if (request.isForMainFrame()) showError("No se pudo cargar 7xMail", error.getDescription().toString());
             }
         });
-        setContentView(web);
-        if (state == null) web.loadUrl(HOME); else web.restoreState(state);
     }
 
     private void askNotificationPermission() {
@@ -93,6 +120,7 @@ public class MainActivity extends Activity {
                 if (token.isEmpty()) { Toast.makeText(this, "Token vacío", Toast.LENGTH_LONG).show(); return; }
                 prefs.edit().putString("token", token).apply();
                 startTunnel();
+                if (!replacing) showInboundSecretDialog();
             })
             .setNeutralButton("Configurar secreto de recepción", (d,w) -> showInboundSecretDialog())
             .show();
@@ -106,11 +134,20 @@ public class MainActivity extends Activity {
         input.setText(prefs.getString("inbound_secret", ""));
         new AlertDialog.Builder(this)
             .setTitle("Recepción de correos")
-            .setMessage("Pega el mismo INBOUND_SECRET configurado en tu Cloudflare Worker. Se guarda solo en este dispositivo; nunca se sube a GitHub.")
+            .setMessage("Pega el mismo INBOUND_SECRET configurado en tu Cloudflare Worker. Se guarda solo en este dispositivo; nunca se sube a GitHub." + lastInbound())
             .setView(input)
-            .setPositiveButton("Guardar", (d,w) -> prefs.edit().putString("inbound_secret", input.getText().toString().trim()).apply())
+            .setPositiveButton("Guardar", (d,w) -> {
+                String secret = LocalMailServer.cleanSecret(input.getText().toString());
+                if (!secret.isEmpty()) prefs.edit().putString("inbound_secret", secret).apply();
+            })
             .setNegativeButton("Después", null)
             .show();
+    }
+
+    private String lastInbound() {
+        String result = prefs.getString("last_inbound", "");
+        if (result.isEmpty()) return "\n\nTodavía no ha llegado ningún correo del Worker.";
+        return "\n\nÚltimo envío del Worker (" + java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(prefs.getLong("last_inbound_at", 0))) + "): " + result;
     }
 
     private void startTunnel() {
@@ -131,17 +168,12 @@ public class MainActivity extends Activity {
         layout.setBackgroundColor(Color.rgb(12,10,22));
         TextView heading = new TextView(this); heading.setText(title); heading.setTextColor(Color.WHITE); heading.setTextSize(22); heading.setGravity(android.view.Gravity.CENTER);
         TextView message = new TextView(this); message.setText(detail + "\n\nComprueba que el servidor local de 7xMail se haya iniciado correctamente."); message.setTextColor(Color.LTGRAY); message.setTextSize(15); message.setGravity(android.view.Gravity.CENTER); message.setPadding(0,20,0,28);
-        TextView retry = new TextView(this); retry.setText("REINTENTAR"); retry.setTextColor(Color.rgb(20,12,35)); retry.setTextSize(16); retry.setGravity(android.view.Gravity.CENTER); retry.setPadding(28,16,28,16); retry.setBackgroundColor(Color.rgb(182,156,255)); retry.setOnClickListener(v -> { setContentView(web); web.loadUrl(HOME); });
+        TextView retry = new TextView(this); retry.setText("REINTENTAR"); retry.setTextColor(Color.rgb(20,12,35)); retry.setTextSize(16); retry.setGravity(android.view.Gravity.CENTER); retry.setPadding(28,16,28,16); retry.setBackgroundColor(Color.rgb(182,156,255)); retry.setOnClickListener(v -> { openHome(null); if (!prefs.getString("token", "").isEmpty()) startTunnel(); });
         TextView settings = new TextView(this); settings.setText("CONFIGURAR TOKEN DEL TÚNEL"); settings.setTextColor(Color.rgb(203,184,255)); settings.setPadding(0,28,0,0); settings.setOnClickListener(v -> showTokenDialog(true));
         layout.addView(heading); layout.addView(message); layout.addView(retry); layout.addView(settings); setContentView(layout);
     }
 
-    @Override protected void onDestroy() {
-        // Stop the tunnel when the user actually closes the app; keep it alive while the app is only in the background.
-        if (isFinishing()) { stopService(new Intent(this, TunnelService.class)); if (localServer != null) localServer.stopServer(); }
-        super.onDestroy();
-    }
-
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
-    @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    // "Atrás" solo minimiza. El servidor y el túnel se cierran al quitar la app de Recientes.
+    @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
 }
