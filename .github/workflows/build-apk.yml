@@ -29,6 +29,25 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Download and verify Cloudflare cloudflared ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          curl -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-arm64" -o /tmp/cloudflared
+          echo "4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947  /tmp/cloudflared" | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('/tmp/cloudflared')
+          data=p.read_bytes()
+          old=b'/etc/resolv.conf'
+          new=b'//proc/self/fd/0'
+          if data.count(old) != 1:
+              raise SystemExit('Unexpected resolver string count; refusing to patch binary')
+          p.write_bytes(data.replace(old,new))
+          PY
+          install -m 755 /tmp/cloudflared app/src/main/jniLibs/arm64-v8a/libcloudflared.so
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
