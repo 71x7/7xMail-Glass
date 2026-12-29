@@ -31,6 +31,15 @@ public class LocalMailServer extends NanoHTTPD {
         start(SOCKET_READ_TIMEOUT, false);
     }
 
+    public static synchronized void shutdown() {
+        if (instance != null) instance.stopServer();
+    }
+
+    /** Quita espacios, saltos de línea y caracteres invisibles que se cuelan al copiar y pegar. */
+    static String cleanSecret(String s) {
+        return s == null ? "" : s.replaceAll("[\\s\\p{Z}\\p{Cf}]", "");
+    }
+
     public static synchronized LocalMailServer getInstance(Context c) throws java.io.IOException {
         if (instance == null) instance = new LocalMailServer(c);
         return instance;
@@ -49,14 +58,49 @@ public class LocalMailServer extends NanoHTTPD {
         try { return new JSONObject(s == null || s.isEmpty() ? "{}" : s); }
         catch(Exception e) { return new JSONObject(); }
     }
-    private String body(IHTTPSession s) {
-        try {
-            Map<String,String> files = new java.util.HashMap<>();
-            s.parseBody(files);
-            String p = files.get("postData");
-            if (p != null) return p;
-        } catch(Exception ignored) {}
-        return "{}";
+    private static final int MAX_BODY = 5 * 1024 * 1024;
+
+    // NanoHTTPD asume US-ASCII si no se indica charset (rompe tildes), así que leemos los bytes y usamos UTF-8.
+    private String readBody(IHTTPSession s) throws java.io.IOException {
+        InputStream in = s.getInputStream();
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        String encoding = s.getHeaders().get("transfer-encoding");
+        if (encoding != null && encoding.toLowerCase(Locale.ROOT).contains("chunked")) {
+            while (true) {
+                String size = readLine(in).split(";")[0].trim();
+                int n = Integer.parseInt(size, 16);
+                if (n == 0) { while (!readLine(in).isEmpty()) {} break; }
+                copy(in, b, n);
+                readLine(in);
+            }
+        } else {
+            String length = s.getHeaders().get("content-length");
+            if (length != null) copy(in, b, Integer.parseInt(length.trim()));
+        }
+        return new String(b.toByteArray(), "UTF-8");
+    }
+    private void copy(InputStream in, ByteArrayOutputStream out, int n) throws java.io.IOException {
+        if (n < 0 || n > MAX_BODY - out.size()) throw new java.io.IOException("Body too large");
+        byte[] buf = new byte[8192];
+        while (n > 0) {
+            int read = in.read(buf, 0, Math.min(buf.length, n));
+            if (read < 0) throw new java.io.IOException("Incomplete body");
+            out.write(buf, 0, read);
+            n -= read;
+        }
+    }
+    private String readLine(InputStream in) throws java.io.IOException {
+        StringBuilder line = new StringBuilder();
+        int c;
+        while ((c = in.read()) != '\n') {
+            if (c < 0 || line.length() > 1024) throw new java.io.IOException("Bad chunk");
+            if (c != '\r') line.append((char) c);
+        }
+        return line.toString();
+    }
+    private void recordInbound(String result) {
+        context.getSharedPreferences("x7_tunnel", Context.MODE_PRIVATE).edit()
+            .putString("last_inbound", result).putLong("last_inbound_at", System.currentTimeMillis()).apply();
     }
     private Response out(Response.IStatus status, JSONObject o) {
         Response r = newFixedLengthResponse(status, "application/json; charset=utf-8", o.toString());
@@ -118,6 +162,8 @@ public class LocalMailServer extends NanoHTTPD {
 
     @Override public Response serve(IHTTPSession s) {
         try {
+            // Leer siempre el cuerpo: si se deja sin leer, corrompe la siguiente petición de la misma conexión.
+            String requestBody=readBody(s);
             if(s.getMethod()==Method.OPTIONS)return ok(new JSONObject().put("success",true));
             String path=s.getUri();
             SQLiteDatabase d=helper.getWritableDatabase();
