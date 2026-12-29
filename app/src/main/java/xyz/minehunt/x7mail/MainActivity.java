@@ -58,7 +58,8 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String host = request.getUrl().getHost();\n                return !("http".equalsIgnoreCase(request.getUrl().getScheme()) && ("127.0.0.1".equals(host) || "localhost".equals(host)));
+                String host = request.getUrl().getHost();
+                return !("http".equalsIgnoreCase(request.getUrl().getScheme()) && ("127.0.0.1".equals(host) || "localhost".equals(host)));
             }
             @Override public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript("(function(){if(document.getElementById('x7-glass-style'))return;var s=document.createElement('style');s.id='x7-glass-style';s.textContent=`:root{--bg:#0b0915!important;--surface:rgba(255,255,255,.075)!important;--surface2:rgba(255,255,255,.10)!important;--surface3:rgba(255,255,255,.13)!important;--line:rgba(210,195,255,.18)!important;--text:#f7f3ff!important;--muted:#b5a9cc!important;--soft:#d8cfee!important}body{background:radial-gradient(ellipse at 15% 0%,#38235d 0,transparent 42%),radial-gradient(ellipse at 100% 40%,#182c55 0,transparent 40%),#0b0915!important;color:#f7f3ff!important}.top,.side,.panel,.modalbox,.timer,.avatar,input,button.btn{background:rgba(255,255,255,.075)!important;border-color:rgba(220,205,255,.20)!important;color:#f7f3ff!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:0 8px 30px rgba(0,0,0,.18)!important}.top{background:rgba(15,12,29,.76)!important}.side{background:rgba(20,16,38,.65)!important}.panel{border-radius:20px!important}.message:hover,.side .nav:hover,.side .nav.active{background:rgba(190,160,255,.16)!important}.primary{background:linear-gradient(135deg,#b69cff,#8064d9)!important;color:#100b20!important;border:0!important}.brand span{color:#b69cff!important}input{background:rgba(8,7,17,.45)!important}a{color:#cbb8ff!important}@media(max-width:650px){main{padding:22px 15px!important}.top{padding:0 17px!important}.panel{padding:17px!important}}`;document.head.appendChild(s)})()", null);
@@ -97,7 +98,22 @@ public class MainActivity extends Activity {
             .show();
     }
 
-    private void showInboundSecretDialog() {\n        EditText input = new EditText(this);\n        input.setSingleLine(true);\n        input.setHint("Secreto INBOUND_SECRET del Worker");\n        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);\n        input.setText(prefs.getString("inbound_secret", ""));\n        new AlertDialog.Builder(this)\n            .setTitle("Recepción de correos")\n            .setMessage("Pega el mismo INBOUND_SECRET configurado en tu Cloudflare Worker. Se guarda solo en este dispositivo; nunca se sube a GitHub.")\n            .setView(input)\n            .setPositiveButton("Guardar", (d,w) -> prefs.edit().putString("inbound_secret", input.getText().toString().trim()).apply())\n            .setNegativeButton("Después", null)\n            .show();\n    }\n\n    private void startTunnel() {
+    private void showInboundSecretDialog() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Secreto INBOUND_SECRET del Worker");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setText(prefs.getString("inbound_secret", ""));
+        new AlertDialog.Builder(this)
+            .setTitle("Recepción de correos")
+            .setMessage("Pega el mismo INBOUND_SECRET configurado en tu Cloudflare Worker. Se guarda solo en este dispositivo; nunca se sube a GitHub.")
+            .setView(input)
+            .setPositiveButton("Guardar", (d,w) -> prefs.edit().putString("inbound_secret", input.getText().toString().trim()).apply())
+            .setNegativeButton("Después", null)
+            .show();
+    }
+
+    private void startTunnel() {
         Intent i = new Intent(this, TunnelService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
     }
@@ -114,7 +130,9 @@ public class MainActivity extends Activity {
         layout.setPadding(36,36,36,36);
         layout.setBackgroundColor(Color.rgb(12,10,22));
         TextView heading = new TextView(this); heading.setText(title); heading.setTextColor(Color.WHITE); heading.setTextSize(22); heading.setGravity(android.view.Gravity.CENTER);
-        TextView message = new TextView(this); message.setText(detail + "\n\nComprueba que el servidor local de 7xMail se haya iniciado correctamente."); message.setTextColor(Color.LTGRAY); message.setTextSize(15); message.setGravity(android.view.Gravity.CENTER); message.setPadding(0,20,0,28);
+        TextView message = new TextView(this); message.setText(detail + "
+
+Comprueba que el servidor local de 7xMail se haya iniciado correctamente."); message.setTextColor(Color.LTGRAY); message.setTextSize(15); message.setGravity(android.view.Gravity.CENTER); message.setPadding(0,20,0,28);
         TextView retry = new TextView(this); retry.setText("REINTENTAR"); retry.setTextColor(Color.rgb(20,12,35)); retry.setTextSize(16); retry.setGravity(android.view.Gravity.CENTER); retry.setPadding(28,16,28,16); retry.setBackgroundColor(Color.rgb(182,156,255)); retry.setOnClickListener(v -> { setContentView(web); web.loadUrl(HOME); });
         TextView settings = new TextView(this); settings.setText("CONFIGURAR TOKEN DEL TÚNEL"); settings.setTextColor(Color.rgb(203,184,255)); settings.setPadding(0,28,0,0); settings.setOnClickListener(v -> showTokenDialog(true));
         layout.addView(heading); layout.addView(message); layout.addView(retry); layout.addView(settings); setContentView(layout);
