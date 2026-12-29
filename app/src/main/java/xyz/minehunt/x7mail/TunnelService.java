@@ -91,7 +91,11 @@ public class TunnelService extends Service {
         nm.notify(701, notification(text));
     }
     @Override public void onTaskRemoved(Intent rootIntent) {
-        // START_STICKY lets Android recreate the service when the process is reclaimed; force-stop still disables it.
+        // Stop the foreground tunnel when the user swipes the app away from Recents.
+        running.set(false);
+        if (process != null) process.destroy();
+        if (worker != null) worker.interrupt();
+        stopSelf();
         super.onTaskRemoved(rootIntent);
     }
     @Override public void onDestroy() {
