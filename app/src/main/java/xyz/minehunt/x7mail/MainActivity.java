@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         if (token.isEmpty()) showTokenDialog(false);
         else startTunnel();
         buildWebView(state);
-        if (prefs.getString("inbound_secret", "").isEmpty()) showInboundSecretDialog();
+        if (!token.isEmpty() && prefs.getString("inbound_secret", "").isEmpty()) showInboundSecretDialog();
     }
 
     private void buildWebView(Bundle state) {
