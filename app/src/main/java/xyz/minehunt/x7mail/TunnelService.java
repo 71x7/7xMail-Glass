@@ -102,3 +102,4 @@ public class TunnelService extends Service {
     }
     @Override public IBinder onBind(Intent intent) { return null; }
 }
+// Service implementation included in the APK build source set.
