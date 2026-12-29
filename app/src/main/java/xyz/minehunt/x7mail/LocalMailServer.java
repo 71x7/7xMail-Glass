@@ -132,7 +132,7 @@ public class LocalMailServer extends NanoHTTPD {
             }
             if(path.equals("/api/inbound") && s.getMethod()==Method.POST) {
                 SharedPreferences p=context.getSharedPreferences("x7_tunnel",Context.MODE_PRIVATE);
-                String expected=p.getString("inbound_secret","");
+                String expected=p.getString("inbound_secret","").trim();
                 String supplied=s.getHeaders().get("x-7xmail-secret");
                 if(expected.isEmpty() || supplied==null || !MessageDigest.isEqual(expected.getBytes("UTF-8"),supplied.getBytes("UTF-8")))return error(Response.Status.UNAUTHORIZED,"Unauthorized");
                 JSONObject b=json(body(s));String a=b.optString("address","").trim().toLowerCase(Locale.ROOT);
