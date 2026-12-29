@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' }
 
+dependencies { implementation 'org.nanohttpd:nanohttpd:2.3.1' }
+
 android {
     namespace 'xyz.minehunt.x7mail'
     compileSdk 35
